@@ -6,13 +6,26 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowRight, Info, ShieldCheck, Loader2, CheckCircle2 } from "lucide-react"
+import { ArrowRight, Info, ShieldCheck, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 import { Label } from "@/components/ui/label"
+import { useWallet } from "@/hooks/useWallet"
+import { useBalance } from "@/hooks/useBalance"
+import { useNetwork } from "@/hooks/useNetwork"
+import { SUPPORTED_CHAINS, getChainById } from "@/lib/chains"
+import { USDC } from "@/lib/tokens"
 
 export function AppInterface() {
   const [activeTab, setActiveTab] = useState("deposit")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [selectedChainId, setSelectedChainId] = useState<number | null>(null)
+
+  const { address, chainId, isConnected } = useWallet()
+  const { formatted: usdcBalance, isLoading: isBalanceLoading } = useBalance(USDC)
+  const { switchNetwork } = useNetwork()
+
+  const currentChain = chainId ? getChainById(chainId) : null
+  const isNetworkMismatch = isConnected && selectedChainId !== null && chainId !== selectedChainId
 
   const handleAction = () => {
     setIsSubmitting(true)
@@ -26,6 +39,12 @@ export function AppInterface() {
     setActiveTab(val)
     setSuccess(false)
     setIsSubmitting(false)
+  }
+
+  const handleSwitchToSelectedNetwork = () => {
+    if (selectedChainId) {
+      switchNetwork(selectedChainId)
+    }
   }
 
   return (
@@ -85,47 +104,99 @@ export function AppInterface() {
             <CardContent className="space-y-6">
               {!success ? (
                 <>
+                  {!isConnected && (
+                    <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-4 flex gap-3 items-start">
+                      <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
+                      <div className="text-sm">
+                        <p className="font-medium text-yellow-500 mb-1">Wallet not connected</p>
+                        <p className="text-muted-foreground text-xs">
+                          Please connect your wallet using the button in the top right corner.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {isNetworkMismatch && (
+                    <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-4 flex gap-3 items-start">
+                      <AlertCircle className="w-5 h-5 text-orange-500 shrink-0 mt-0.5" />
+                      <div className="text-sm flex-1">
+                        <p className="font-medium text-orange-500 mb-1">Network mismatch</p>
+                        <p className="text-muted-foreground text-xs mb-2">
+                          Your wallet is on {currentChain?.name} but you selected{" "}
+                          {getChainById(selectedChainId!)?.name}.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handleSwitchToSelectedNetwork}
+                          className="h-7 text-xs"
+                        >
+                          Switch to {getChainById(selectedChainId!)?.name}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid gap-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label>Source Chain</Label>
-                        <Select defaultValue="ethereum">
+                        <Select
+                          value={selectedChainId?.toString() || chainId?.toString() || ""}
+                          onValueChange={(value) => setSelectedChainId(parseInt(value))}
+                          disabled={!isConnected}
+                        >
                           <SelectTrigger>
                             <SelectValue placeholder="Select chain" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ethereum">Ethereum</SelectItem>
-                            <SelectItem value="arbitrum">Arbitrum</SelectItem>
-                            <SelectItem value="base">Base</SelectItem>
-                            <SelectItem value="optimism">Optimism</SelectItem>
+                            {SUPPORTED_CHAINS.map((chain) => (
+                              <SelectItem key={chain.id} value={chain.id.toString()}>
+                                {chain.name}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       </div>
                       <div className="space-y-2">
                         <Label>Token</Label>
-                        <Select defaultValue="usdc">
+                        <Select defaultValue="usdc" disabled>
                           <SelectTrigger>
                             <SelectValue placeholder="Select token" />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="usdc">USDC</SelectItem>
-                            <SelectItem value="usdt">USDT</SelectItem>
-                            <SelectItem value="dai">DAI</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     </div>
-                    <div className="text-right text-xs text-muted-foreground">Balance: 1,250.32 USDC</div>
+                    <div className="text-right text-xs text-muted-foreground">
+                      Balance:{" "}
+                      {isConnected ? (
+                        isBalanceLoading ? (
+                          "Loading..."
+                        ) : (
+                          `${usdcBalance} USDC`
+                        )
+                      ) : (
+                        "-- USDC"
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2">
                     <Label>Amount to deposit</Label>
                     <div className="relative">
-                      <Input placeholder="0.00" className="pr-16 font-mono text-lg" />
+                      <Input
+                        placeholder="0.00"
+                        className="pr-16 font-mono text-lg"
+                        disabled={!isConnected || isNetworkMismatch}
+                      />
                       <Button
                         variant="ghost"
                         size="sm"
                         className="absolute right-1 top-1 h-8 text-xs text-primary hover:text-primary hover:bg-primary/10"
+                        disabled={!isConnected || isNetworkMismatch}
                       >
                         MAX
                       </Button>
@@ -138,15 +209,11 @@ export function AppInterface() {
                   <div className="rounded-lg bg-muted/30 p-4 text-sm space-y-2 border border-border/50">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">From</span>
-                      <span>Ethereum Mainnet</span>
+                      <span>{currentChain?.name || "Select network"}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Minting</span>
                       <span className="text-primary font-medium">eUSDC</span>
-                    </div>
-                    <div className="border-t border-border/30 my-2 pt-2 flex justify-between text-xs">
-                      <span className="text-muted-foreground">Est. Gas</span>
-                      <span>$4.50</span>
                     </div>
                   </div>
                 </>
@@ -157,15 +224,19 @@ export function AppInterface() {
                   </div>
                   <h3 className="text-xl font-bold">Deposit Successful!</h3>
                   <p className="text-muted-foreground">
-                    You have successfully minted <span className="text-foreground font-mono">1,000 eUSDC</span> on
-                    Ethereum.
+                    You have successfully minted <span className="text-foreground font-mono">1,000 eUSDC</span> on{" "}
+                    {currentChain?.name}.
                   </p>
                 </div>
               )}
             </CardContent>
             <CardFooter>
               {!success ? (
-                <Button className="w-full text-lg h-12" onClick={handleAction} disabled={isSubmitting}>
+                <Button
+                  className="w-full text-lg h-12"
+                  onClick={handleAction}
+                  disabled={isSubmitting || !isConnected || isNetworkMismatch}
+                >
                   {isSubmitting ? (
                     <>
                       <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Depositing...
@@ -207,8 +278,11 @@ export function AppInterface() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ethereum">Ethereum</SelectItem>
-                            <SelectItem value="arbitrum">Arbitrum</SelectItem>
+                            {SUPPORTED_CHAINS.map((chain) => (
+                              <SelectItem key={chain.id} value={chain.network}>
+                                {chain.name.replace(" Sepolia", "")}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                         <div className="flex-1 relative">
@@ -238,19 +312,19 @@ export function AppInterface() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ethereum">Ethereum</SelectItem>
-                            <SelectItem value="base">Base</SelectItem>
-                            <SelectItem value="avalanche">Avalanche</SelectItem>
+                            {SUPPORTED_CHAINS.map((chain) => (
+                              <SelectItem key={chain.id} value={chain.network}>
+                                {chain.name.replace(" Sepolia", "")}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
-                        <Select defaultValue="usdt">
+                        <Select defaultValue="usdc">
                           <SelectTrigger className="flex-1">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="usdt">USDT</SelectItem>
                             <SelectItem value="usdc">USDC</SelectItem>
-                            <SelectItem value="dai">DAI</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -264,8 +338,7 @@ export function AppInterface() {
                   </div>
                   <h3 className="text-xl font-bold">Swap Submitted!</h3>
                   <p className="text-muted-foreground max-w-xs">
-                    Your private swap has been batched and is being routed to{" "}
-                    <span className="text-foreground">Base</span>.
+                    Your private swap has been batched and is being routed to <span className="text-foreground">Base</span>.
                   </p>
                 </div>
               )}
@@ -313,7 +386,7 @@ export function AppInterface() {
                 <div className="border-t border-border/30 pt-3">
                   <div className="flex justify-between mb-1">
                     <span className="text-muted-foreground">Est. Output</span>
-                    <span className="font-mono">~998.23 USDT</span>
+                    <span className="font-mono">~998.23 USDC</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-muted-foreground">Slippage</span>
@@ -359,8 +432,11 @@ export function AppInterface() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="base">Base</SelectItem>
-                      <SelectItem value="ethereum">Ethereum</SelectItem>
+                      {SUPPORTED_CHAINS.map((chain) => (
+                        <SelectItem key={chain.id} value={chain.network}>
+                          {chain.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

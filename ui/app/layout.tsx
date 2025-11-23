@@ -1,6 +1,7 @@
 import type React from "react"
 import { Geist, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { WalletProvider } from "@/contexts/WalletContext"
 import "./globals.css"
 
 const geistSans = Geist({
@@ -30,8 +31,10 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className={`${geistSans.variable} ${geistMono.variable} min-h-screen flex flex-col`}>
-        {children}
-        <Analytics />
+        <WalletProvider>
+          {children}
+          <Analytics />
+        </WalletProvider>
       </body>
     </html>
   )
